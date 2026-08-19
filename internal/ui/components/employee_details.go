@@ -40,7 +40,7 @@ func NewEmployeeDetailsComponent(employee *entity.Employee, companyName string) 
 	lastNameStack := container.NewStack(lastNameField)
 
 	cpfLabel := widget.NewLabel("CPF")
-	cpfField := NewInlineEditableField(employee.CPF(), 150)
+	cpfField := NewInlineEditableField(FormatCPF(employee.CPF()), 150)
 	cpfStack := container.NewStack(cpfField)
 
 	employeeLeft := container.NewHBox(

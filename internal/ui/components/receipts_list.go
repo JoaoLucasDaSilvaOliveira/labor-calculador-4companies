@@ -3,7 +3,9 @@ package components
 import (
 	"image/color"
 	"strconv"
+	"sync"
 
+	query "labor-calculador-4companies/internal/application/query/receipt"
 	"labor-calculador-4companies/internal/domain/entity"
 	"labor-calculador-4companies/internal/ui/assets"
 	uiUtils "labor-calculador-4companies/internal/ui/utils"
@@ -16,20 +18,93 @@ import (
 	"fyne.io/fyne/v2/widget"
 )
 
+type ReceiptFinder interface {
+	Execute(query.GetReceiptWithFilter) ([]*entity.Receipt, error)
+}
+
+type ReloadableReceiptsList struct {
+	content    *AnimatedContent
+	finder     ReceiptFinder
+	employeeID int
+	onView     func(receiptID int)
+	onEdit     func(receiptID int)
+	onDelete   func(receiptID int)
+
+	mu        sync.Mutex
+	requestID uint64
+}
+
+func NewReloadableReceiptsListComponent(
+	finder ReceiptFinder,
+	employeeID int,
+	initial []*entity.Receipt,
+	onView, onEdit, onDelete func(receiptID int),
+) *ReloadableReceiptsList {
+	list := &ReloadableReceiptsList{
+		content:    NewAnimatedContent(),
+		finder:     finder,
+		employeeID: employeeID,
+		onView:     onView,
+		onEdit:     onEdit,
+		onDelete:   onDelete,
+	}
+	list.setReceipts(initial, nil)
+	return list
+}
+
+func (list *ReloadableReceiptsList) View() fyne.CanvasObject {
+	return list.content.View()
+}
+
+func (list *ReloadableReceiptsList) Reload() {
+	if list == nil || list.finder == nil {
+		return
+	}
+
+	list.mu.Lock()
+	list.requestID++
+	requestID := list.requestID
+	list.mu.Unlock()
+	list.content.SetContent(NewLoadingState("Carregando recibos..."), nil)
+
+	go func() {
+		receipts, err := list.finder.Execute(query.GetReceiptWithFilter{IDEmployee: list.employeeID})
+		apply := func() {
+			list.mu.Lock()
+			isCurrent := requestID == list.requestID
+			list.mu.Unlock()
+			if !isCurrent {
+				return
+			}
+			list.setReceipts(receipts, err)
+		}
+
+		if fyne.CurrentApp() == nil {
+			apply()
+			return
+		}
+		fyne.Do(apply)
+	}()
+}
+
+func (list *ReloadableReceiptsList) setReceipts(receipts []*entity.Receipt, err error) {
+	if err != nil {
+		list.content.SetContent(NewRecoverableErrorState("Não foi possível carregar os recibos deste funcionário.", nil), nil)
+		return
+	}
+	list.content.SetContent(NewReceiptsListComponent(receipts, list.onView, list.onEdit, list.onDelete), nil)
+}
+
 // NewReceiptsListComponent is the LEGO block for the receipt panel in screen
 // 1.2. The row actions remain visible as in the prototype.
 func NewReceiptsListComponent(receipts []*entity.Receipt, onView, onEdit, onDelete func(receiptID int)) fyne.CanvasObject {
-	if len(receipts) == 0 {
-		return NewEmptyState("Nenhum recibo", "Este funcionário ainda não possui recibos associados.")
-	}
-
 	receiptList := newReceiptList(receipts, onView, onEdit, onDelete)
 	// List.MinSize is the default viewport minimum, not the height of one
 	// receipt row. The prototype sizes the panel from the rows themselves.
 	rowHeight := newReceiptRow([]receiptAction{
 		{icon: assets.BinocularsIcon},
 		{icon: assets.EditIcon},
-		{icon: assets.DeleteDocumentIcon},
+		{icon: theme.DeleteIcon()},
 	}).MinSize().Height
 	receiptCount := receiptList.Length()
 	listHeight := rowHeight * float32(receiptCount)
@@ -41,7 +116,7 @@ func NewReceiptsListComponent(receipts []*entity.Receipt, onView, onEdit, onDele
 		listHeight = receiptListMaxHeight
 	}
 	receiptsPanel := newReceiptPanel(receiptList, listHeight)
-	panelHeight := listHeight + 70
+	panelHeight := listHeight + listParentPadding
 
 	// Border gives its center the whole available height. Keep the LEGO panel
 	// at the prototype height and let the invisible spacer consume the rest.
@@ -109,23 +184,53 @@ func (row *receiptRow) CreateRenderer() fyne.WidgetRenderer {
 }
 
 func (row *receiptRow) SetReceipt(receipt *entity.Receipt) {
+	row.description.Alignment = fyne.TextAlignLeading
 	row.receiptID = receipt.GetId()
 	row.cod.SetText(strconv.Itoa(row.receiptID))
 	row.description.SetText(receipt.GetSumaryDescription())
+	row.actionsBar.Show()
+	for _, object := range row.actionsBar.Objects {
+		if button, ok := object.(*widget.Button); ok {
+			button.Enable()
+		}
+	}
+}
+
+func (row *receiptRow) SetEmptyMessage(message string) {
+	row.receiptID = 0
+	row.cod.SetText("")
+	row.description.Alignment = fyne.TextAlignCenter
+	row.description.SetText(message)
+	row.actionsBar.Hide()
+	for _, object := range row.actionsBar.Objects {
+		if button, ok := object.(*widget.Button); ok {
+			button.Disable()
+		}
+	}
 }
 
 func newReceiptList(receipts []*entity.Receipt, onView, onEdit, onDelete func(receiptID int)) *widget.List {
 	receiptList := widget.NewList(
-		func() int { return len(receipts) },
+		func() int {
+			if len(receipts) == 0 {
+				return 1
+			}
+			return len(receipts)
+		},
 		func() fyne.CanvasObject {
 			return newReceiptRow([]receiptAction{
 				{icon: assets.BinocularsIcon, onTapped: onView},
 				{icon: assets.EditIcon, onTapped: onEdit},
-				{icon: assets.DeleteDocumentIcon, onTapped: onDelete},
+				{icon: theme.DeleteIcon(), onTapped: onDelete},
 			})
 		},
 		func(id widget.ListItemID, object fyne.CanvasObject) {
-			object.(*receiptRow).SetReceipt(receipts[id])
+			row := object.(*receiptRow)
+			if len(receipts) == 0 {
+				row.SetEmptyMessage("Nenhum recibo cadastrado.")
+				return
+			}
+			row.SetReceipt(receipts[id])
 		},
 	)
 	receiptList.OnSelected = func(id widget.ListItemID) { receiptList.Unselect(id) }

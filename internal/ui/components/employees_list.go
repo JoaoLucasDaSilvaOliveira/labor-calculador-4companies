@@ -3,7 +3,9 @@ package components
 import (
 	"fmt"
 	"image/color"
+	"sync"
 
+	query "labor-calculador-4companies/internal/application/query/employee"
 	"labor-calculador-4companies/internal/domain/entity"
 	uiUtils "labor-calculador-4companies/internal/ui/utils"
 
@@ -15,13 +17,114 @@ import (
 	"fyne.io/fyne/v2/widget"
 )
 
+type EmployeeFinder interface {
+	Execute(query.GetEmployeeWithFilter) ([]*entity.Employee, error)
+}
+
+// listParentPadding is the prototype's vertical breathing room inside the
+// rounded list parent. It is part of the visual contract of both list panels.
+const listParentPadding float32 = 60
+
+// EmployeeListReloadHandle lets a newly created employee refresh the company
+// page that remains in the router history without rebuilding that page.
+type EmployeeListReloadHandle struct {
+	mu     sync.RWMutex
+	reload func()
+}
+
+func (handle *EmployeeListReloadHandle) Set(reload func()) {
+	if handle == nil {
+		return
+	}
+	handle.mu.Lock()
+	handle.reload = reload
+	handle.mu.Unlock()
+}
+
+func (handle *EmployeeListReloadHandle) Reload() {
+	if handle == nil {
+		return
+	}
+	handle.mu.RLock()
+	reload := handle.reload
+	handle.mu.RUnlock()
+	if reload != nil {
+		reload()
+	}
+}
+
+type ReloadableEmployeesList struct {
+	content   *AnimatedContent
+	finder    EmployeeFinder
+	companyID int
+	onSelect  func(employeeID int)
+
+	mu        sync.Mutex
+	requestID uint64
+}
+
+func NewReloadableEmployeesListComponent(
+	finder EmployeeFinder,
+	companyID int,
+	initial []*entity.Employee,
+	onEmployeeSelected func(employeeID int),
+) *ReloadableEmployeesList {
+	list := &ReloadableEmployeesList{
+		content:   NewAnimatedContent(),
+		finder:    finder,
+		companyID: companyID,
+		onSelect:  onEmployeeSelected,
+	}
+	list.setEmployees(initial, nil)
+	return list
+}
+
+func (list *ReloadableEmployeesList) View() fyne.CanvasObject {
+	return list.content.View()
+}
+
+func (list *ReloadableEmployeesList) Reload() {
+	if list == nil || list.finder == nil {
+		return
+	}
+
+	list.mu.Lock()
+	list.requestID++
+	requestID := list.requestID
+	list.mu.Unlock()
+	list.content.SetContent(NewLoadingState("Carregando funcionários..."), nil)
+
+	go func() {
+		employees, err := list.finder.Execute(query.GetEmployeeWithFilter{CompanyID: list.companyID})
+		apply := func() {
+			list.mu.Lock()
+			isCurrent := requestID == list.requestID
+			list.mu.Unlock()
+			if !isCurrent {
+				return
+			}
+			list.setEmployees(employees, err)
+		}
+
+		if fyne.CurrentApp() == nil {
+			apply()
+			return
+		}
+		fyne.Do(apply)
+	}()
+}
+
+func (list *ReloadableEmployeesList) setEmployees(employees []*entity.Employee, err error) {
+	if err != nil {
+		list.content.SetContent(NewRecoverableErrorState("Não foi possível carregar os funcionários desta empresa.", nil), nil)
+		return
+	}
+	list.content.SetContent(NewEmployeesListComponent(employees, list.onSelect), nil)
+}
+
 // NewEmployeesListComponent is the LEGO block for the employee panel in
 // screen 1.1. Its internal dimensions and frame follow the prototype.
 func NewEmployeesListComponent(employees []*entity.Employee, onEmployeeSelected func(employeeID int)) fyne.CanvasObject {
-	if len(employees) == 0 {
-		return NewEmptyState("Nenhum funcionário", "Esta empresa ainda não possui funcionários associados.")
-	}
-
 	employeeList := newEmployeesList(employees, onEmployeeSelected)
 	// List.MinSize is the default viewport minimum, not the height of one
 	// employee row. The prototype sizes the panel from the rows themselves.
@@ -36,7 +139,7 @@ func NewEmployeesListComponent(employees []*entity.Employee, onEmployeeSelected 
 		listHeight = employeeListMaxHeight
 	}
 	employeesPanel := newEmployeesPanel(employeeList, listHeight)
-	panelHeight := listHeight + 70
+	panelHeight := listHeight + listParentPadding
 
 	// Border gives its center the whole available height. Keep the LEGO panel
 	// at the prototype height and let the invisible spacer consume the rest.
@@ -98,21 +201,42 @@ func (row *employeeRow) CreateRenderer() fyne.WidgetRenderer {
 }
 
 func (row *employeeRow) SetEmployee(employee *entity.Employee) {
+	row.name.Alignment = fyne.TextAlignLeading
 	row.cod.SetText(fmt.Sprintf("%d", employee.GetId()))
 	row.name.SetText(fmt.Sprintf("%s %s", employee.FirstName(), employee.LastName()))
-	row.cpf.SetText(employee.CPF())
+	row.cpf.SetText(FormatCPF(employee.CPF()))
+}
+
+func (row *employeeRow) SetEmptyMessage(message string) {
+	row.cod.SetText("")
+	row.name.Alignment = fyne.TextAlignCenter
+	row.name.SetText(message)
+	row.cpf.SetText("")
 }
 
 func newEmployeesList(employees []*entity.Employee, onEmployeeSelected func(employeeID int)) *widget.List {
 	employeesList := widget.NewList(
-		func() int { return len(employees) },
+		func() int {
+			if len(employees) == 0 {
+				return 1
+			}
+			return len(employees)
+		},
 		func() fyne.CanvasObject { return newEmployeeRow() },
 		func(id widget.ListItemID, object fyne.CanvasObject) {
-			object.(*employeeRow).SetEmployee(employees[id])
+			row := object.(*employeeRow)
+			if len(employees) == 0 {
+				row.SetEmptyMessage("Nenhum funcionário cadastrado.")
+				return
+			}
+			row.SetEmployee(employees[id])
 		},
 	)
 	employeesList.OnSelected = func(id widget.ListItemID) {
 		employeesList.Unselect(id)
+		if len(employees) == 0 {
+			return
+		}
 		if onEmployeeSelected != nil {
 			onEmployeeSelected(employees[id].GetId())
 		}

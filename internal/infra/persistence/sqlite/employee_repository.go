@@ -40,7 +40,11 @@ func (r *EmployeeRepository) Create(employee *entity.Employee) error {
 		CPF:       employee.CPF(),
 	}
 
-	return r.db.Create(&model).Error
+	if err := r.db.Create(&model).Error; err != nil {
+		return err
+	}
+
+	return employee.SetId(model.ID)
 }
 
 func (r *EmployeeRepository) Update(employee *entity.Employee) error {

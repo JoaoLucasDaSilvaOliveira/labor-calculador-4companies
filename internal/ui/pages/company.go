@@ -32,14 +32,22 @@ type CompanyUpdater interface {
 	Execute(command.UpdateCompanyCommand) error
 }
 
+type CompanyDeleter interface {
+	Execute(command.DeleteCompanyCommand) error
+}
+
 type CompanyPageDeps struct {
-	CompanyID     int
-	Company       CompanyFinderByID
-	Employees     EmployeeFinder
-	Updater       CompanyUpdater
-	Navigator     navigation.Navigator
-	Edit          *navigation.EditSession
-	ReloadSidebar func()
+	CompanyID          int
+	Company            CompanyFinderByID
+	Employees          EmployeeFinder
+	Updater            CompanyUpdater
+	Deleter            CompanyDeleter
+	Window             fyne.Window
+	Toast              components.ToastPresenter
+	Navigator          navigation.Navigator
+	Edit               *navigation.EditSession
+	ReloadSidebar      func()
+	EmployeeListReload *components.EmployeeListReloadHandle
 }
 
 // NewCompanyPage composes screen 1.1 using the prototype's exact nesting,
@@ -62,7 +70,6 @@ func NewCompanyPage(deps CompanyPageDeps) fyne.CanvasObject {
 
 		return func() fyne.CanvasObject {
 			details := components.NewCompanyDetailsComponent(company)
-			currentCompanyName := company.Name()
 			edit := deps.Edit
 			if edit == nil {
 				edit = &navigation.EditSession{}
@@ -70,13 +77,14 @@ func NewCompanyPage(deps CompanyPageDeps) fyne.CanvasObject {
 
 			btnGravar := widget.NewButton("GRAVAR", nil)
 			btnCancelar := widget.NewButton("CANCELAR", nil)
+			deleteButton := widget.NewButtonWithIcon("EXCLUIR", theme.DeleteIcon(), nil)
 			btnGravar.Disable()
 			btnCancelar.Disable()
-			status := widget.NewLabel("")
-			status.Wrapping = fyne.TextWrapWord
+			toast := toastOrNoop(deps.Toast)
 
 			editing := false
 			saving := false
+			deleting := false
 			saveGeneration := 0
 
 			cancelEdit := func() {
@@ -87,11 +95,12 @@ func NewCompanyPage(deps CompanyPageDeps) fyne.CanvasObject {
 				edit.End()
 				btnGravar.Disable()
 				btnCancelar.Disable()
-				status.SetText("")
+				toast.Hide()
 			}
 
 			syncPendingChanges := func() {
 				if details.HasChanges() {
+					deleteButton.Disable()
 					edit.Begin(cancelEdit)
 					btnGravar.Enable()
 					btnCancelar.Enable()
@@ -99,6 +108,9 @@ func NewCompanyPage(deps CompanyPageDeps) fyne.CanvasObject {
 				}
 
 				edit.End()
+				if !saving && !deleting {
+					deleteButton.Enable()
+				}
 				btnGravar.Disable()
 				btnCancelar.Disable()
 			}
@@ -110,7 +122,7 @@ func NewCompanyPage(deps CompanyPageDeps) fyne.CanvasObject {
 
 				details.BeginEdit(target)
 				editing = true
-				status.SetText("")
+				toast.Hide()
 				syncPendingChanges()
 			}
 			details.SetOnActivate(beginEdit)
@@ -118,6 +130,42 @@ func NewCompanyPage(deps CompanyPageDeps) fyne.CanvasObject {
 				syncPendingChanges()
 			})
 			btnCancelar.OnTapped = cancelEdit
+			deleteButton.OnTapped = func() {
+				if deleting || saving || edit.Active() || deps.Deleter == nil {
+					return
+				}
+
+				confirmDeletion(deps.Window, "Excluir empresa", "A empresa será excluída permanentemente. Deseja continuar?", func() {
+					deleting = true
+					deleteButton.Disable()
+					btnGravar.Disable()
+					btnCancelar.Disable()
+					toast.Show("Excluindo empresa...", components.ToastInfo)
+					go func() {
+						deleteErr := deps.Deleter.Execute(command.DeleteCompanyCommand{IDCompany: deps.CompanyID})
+						complete := func() {
+							if deleteErr != nil {
+								deleting = false
+								deleteButton.Enable()
+								toast.Show(friendlyDeletionError(deleteErr), components.ToastError)
+								return
+							}
+
+							edit.End()
+							toast.Show("A empresa foi removida.", components.ToastSuccess)
+							if deps.ReloadSidebar != nil {
+								deps.ReloadSidebar()
+							}
+							resetToQuickAccess(deps.Navigator)
+						}
+						if fyne.CurrentApp() == nil {
+							complete()
+							return
+						}
+						fyne.Do(complete)
+					}()
+				})
+			}
 
 			btnGravar.OnTapped = func() {
 				if !editing || saving || deps.Updater == nil || !details.HasChanges() {
@@ -134,7 +182,7 @@ func NewCompanyPage(deps CompanyPageDeps) fyne.CanvasObject {
 					details.NameField.SetValidationError(nil)
 				}
 				if cnpjErr != nil {
-					details.CNPJField.SetValidationError(cnpjErr)
+					details.CNPJField.SetValidationError(components.FriendlyCNPJValidationError(details.CNPJField.Text(), cnpjErr))
 					valid = false
 				} else {
 					details.CNPJField.SetValidationError(nil)
@@ -158,7 +206,7 @@ func NewCompanyPage(deps CompanyPageDeps) fyne.CanvasObject {
 				saving = true
 				btnGravar.Disable()
 				btnCancelar.Disable()
-				status.SetText("Salvando alterações...")
+				toast.Show("Salvando alterações...", components.ToastInfo)
 
 				go func() {
 					saveErr := deps.Updater.Execute(commandToSave)
@@ -170,20 +218,18 @@ func NewCompanyPage(deps CompanyPageDeps) fyne.CanvasObject {
 							saving = false
 							btnGravar.Enable()
 							btnCancelar.Enable()
-							status.SetText("Não foi possível salvar as alterações. Tente novamente.")
+							toast.Show("Não foi possível salvar as alterações. Tente novamente.", components.ToastError)
 							return
 						}
 
 						details.NameField.SetText(candidate.Name())
-						details.CNPJField.SetText(candidate.CNPJ())
+						details.CNPJField.SetText(components.FormatCNPJ(candidate.CNPJ()))
 						details.CommitEdit()
-						currentCompanyName = candidate.Name()
 						editing = false
 						saving = false
 						edit.End()
-						btnGravar.Disable()
-						btnCancelar.Disable()
-						status.SetText("Alterações salvas.")
+						syncPendingChanges()
+						toast.Show("Alterações salvas.", components.ToastSuccess)
 						if deps.ReloadSidebar != nil {
 							deps.ReloadSidebar()
 						}
@@ -196,20 +242,33 @@ func NewCompanyPage(deps CompanyPageDeps) fyne.CanvasObject {
 				}()
 			}
 
-			employeeListComponent := components.NewEmployeesListComponent(employees, func(employeeID int) {
+			employeeListComponent := components.NewReloadableEmployeesListComponent(deps.Employees, deps.CompanyID, employees, func(employeeID int) {
 				if err := deps.Navigator.Push(
 					navigation.RouteEmployeeDetails,
-					navigation.EmployeeDetailsParams{EmployeeID: employeeID, CompanyName: currentCompanyName},
+					navigation.EmployeeDetailsParams{EmployeeID: employeeID},
 				); err != nil {
 					fyne.LogError("Não foi possível abrir o funcionário selecionado.", err)
 				}
 			})
+			if deps.EmployeeListReload != nil {
+				deps.EmployeeListReload.Set(employeeListComponent.Reload)
+			}
 
 			actions := container.NewVBox(
-				status,
 				uiUtils.VPadding(50),
 				container.NewHBox(
 					layout.NewSpacer(),
+					deleteButton,
+					uiUtils.HPadding(10),
+					widget.NewButton("NOVO FUNCIONÁRIO", func() {
+						if err := deps.Navigator.Push(
+							navigation.RouteEmployeeCreate,
+							navigation.EmployeeCreateParams{CompanyID: deps.CompanyID},
+						); err != nil {
+							fyne.LogError("Não foi possível abrir o cadastro de funcionário.", err)
+						}
+					}),
+					uiUtils.HPadding(10),
 					btnGravar,
 					uiUtils.HPadding(10),
 					btnCancelar,
@@ -222,7 +281,7 @@ func NewCompanyPage(deps CompanyPageDeps) fyne.CanvasObject {
 				actions,
 				nil,
 				nil,
-				employeeListComponent,
+				employeeListComponent.View(),
 			)
 
 			insideBorder := container.NewBorder(details.View, nil, nil, nil, employeeListComponentBorder)
@@ -247,7 +306,7 @@ func setCompanyValidationError(details *components.CompanyDetailsComponent, err 
 		details.NameField.SetValidationError(err)
 		return
 	}
-	details.CNPJField.SetValidationError(err)
+	details.CNPJField.SetValidationError(components.FriendlyCNPJValidationError(details.CNPJField.Text(), err))
 }
 
 func resetToQuickAccess(navigator navigation.Navigator) {
@@ -258,19 +317,6 @@ func resetToQuickAccess(navigator navigation.Navigator) {
 	if err := navigator.Replace(navigation.RouteQuickAccess, nil); err != nil {
 		fyne.LogError("Não foi possível abrir o acesso rápido.", err)
 	}
-}
-
-func NewCompanyRegistrationPage(navigator navigation.Navigator) fyne.CanvasObject {
-	title := widget.NewLabelWithStyle("Cadastrar empresa", fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
-	description := widget.NewLabel("Informe os dados da empresa para começar a organizar os cálculos.")
-	description.Wrapping = fyne.TextWrapWord
-	content := container.NewVBox(
-		title,
-		description,
-		widget.NewSeparator(),
-		widget.NewLabel("O formulário de cadastro será implementado nesta página."),
-	)
-	return newPageWithBackAction(content, navigator)
 }
 
 func pageWithBody(header, body fyne.CanvasObject) fyne.CanvasObject {

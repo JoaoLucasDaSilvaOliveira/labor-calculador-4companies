@@ -45,28 +45,40 @@ func main() {
 
 	getCompaniesUseCase := companyUC.NewGetCompanyUsecase(companyRepository)
 	getCompanyByIDUseCase := companyUC.NewGetCompanyByIdUsecase(companyRepository)
+	createCompanyUseCase := companyUC.NewCreateCompanyUsecase(companyRepository)
+	deleteCompanyUseCase := companyUC.NewDeleteCompanyUsecase(companyRepository, employeeRepository)
 	updateCompanyUseCase := companyUC.NewUpdateCompanyUsecase(companyRepository)
 	getEmployeesUseCase := employeeUC.NewGetEmployeeUsecase(employeeRepository)
 	getEmployeeByIDUseCase := employeeUC.NewGetEmployeeByIdUsecase(employeeRepository)
+	createEmployeeUseCase := employeeUC.NewCreateEmployeeUsecase(employeeRepository, companyRepository)
+	deleteEmployeeUseCase := employeeUC.NewDeleteEmployeeUsecase(employeeRepository, receiptRepository)
 	updateEmployeeUseCase := employeeUC.NewUpdateEmployeeUsecase(employeeRepository)
 	getReceiptsUseCase := receiptUC.NewGetReceiptUsecase(receiptRepository)
+	deleteReceiptUseCase := receiptUC.NewDeleteReceiptUsecase(receiptRepository)
 
 	// UI APPLICATION, ROUTERS AND PAGE PROVIDER
 	application := uiApplication.NewApplication()
 	workspaceRouter := navigation.NewRouter(navigation.RouteQuickAccess)
 	editSession := &navigation.EditSession{}
 	companyListReload := &components.CompanyListReloadHandle{}
+	employeeListReload := &components.EmployeeListReloadHandle{}
 	routeProvider := newUIRouteProvider(uiRouteProviderDeps{
-		GetCompanies:      getCompaniesUseCase,
-		GetCompanyByID:    getCompanyByIDUseCase,
-		UpdateCompany:     updateCompanyUseCase,
-		GetEmployees:      getEmployeesUseCase,
-		GetEmployeeByID:   getEmployeeByIDUseCase,
-		UpdateEmployee:    updateEmployeeUseCase,
-		GetReceipts:       getReceiptsUseCase,
-		Window:            application.Window(),
-		EditSession:       editSession,
-		CompanyListReload: companyListReload,
+		GetCompanies:       getCompaniesUseCase,
+		GetCompanyByID:     getCompanyByIDUseCase,
+		CreateCompany:      createCompanyUseCase,
+		DeleteCompany:      deleteCompanyUseCase,
+		UpdateCompany:      updateCompanyUseCase,
+		GetEmployees:       getEmployeesUseCase,
+		GetEmployeeByID:    getEmployeeByIDUseCase,
+		CreateEmployee:     createEmployeeUseCase,
+		DeleteEmployee:     deleteEmployeeUseCase,
+		UpdateEmployee:     updateEmployeeUseCase,
+		GetReceipts:        getReceiptsUseCase,
+		DeleteReceipt:      deleteReceiptUseCase,
+		Window:             application.Window(),
+		EditSession:        editSession,
+		CompanyListReload:  companyListReload,
+		EmployeeListReload: employeeListReload,
 	})
 
 	if err := routeProvider.RegisterWorkspace(workspaceRouter); err != nil {

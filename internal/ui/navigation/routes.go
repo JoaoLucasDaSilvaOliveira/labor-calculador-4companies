@@ -9,6 +9,7 @@ const (
 	RouteCompanyDetails    RouteID = "company.details"
 	RouteCompanyCreate     RouteID = "company.create"
 	RouteEmployeeDetails   RouteID = "employee.details"
+	RouteEmployeeCreate    RouteID = "employee.create"
 	RouteReceiptList       RouteID = "receipt.list"
 	RouteCalculationCreate RouteID = "calculation.create"
 )
@@ -22,7 +23,10 @@ type CompanyDetailsParams struct {
 
 type EmployeeDetailsParams struct {
 	EmployeeID int
-	CompanyName string
+}
+
+type EmployeeCreateParams struct {
+	CompanyID int
 }
 
 type ReceiptListParams struct {

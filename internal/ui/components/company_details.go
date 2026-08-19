@@ -31,7 +31,7 @@ func NewCompanyDetailsComponent(company *entity.Company) *CompanyDetailsComponen
 	nameStack := container.NewStack(nameField)
 
 	cnpjLabel := widget.NewLabel("CNPJ")
-	cnpjField := NewInlineEditableField(company.CNPJ(), 150)
+	cnpjField := NewInlineEditableField(FormatCNPJ(company.CNPJ()), 150)
 	cnpjStack := container.NewStack(cnpjField)
 
 	companyLeft := container.NewHBox(

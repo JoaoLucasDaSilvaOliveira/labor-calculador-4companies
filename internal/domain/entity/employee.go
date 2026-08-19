@@ -9,8 +9,10 @@ import (
 
 var (
 	ErrInvalidEmployeeSequencialID = error_factory.NewError("id sequencial do funcionário inválido")
+	ErrInvalidEmployeeCompanyID    = error_factory.NewError("empresa do funcionário inválida")
 	ErrInvalidEmployeeFirstName    = error_factory.NewError("primeiro nome do funcionário inválido")
 	ErrInvalidEmployeeLastName     = error_factory.NewError("sobrenome do funcionário inválido")
+	ErrEmployeeHasReceipts         = error_factory.NewError("funcionário possui recibos")
 )
 
 type Employee struct {
@@ -23,6 +25,9 @@ type Employee struct {
 
 func NewEmployee(companyID int, firstName string, lastName string, cpf string) (*Employee, error) {
 	employee := &Employee{}
+	if companyID <= 0 {
+		return nil, fmt.Errorf("%w: %d", ErrInvalidEmployeeCompanyID, companyID)
+	}
 	employee.companyID = companyID
 
 	if err := employee.SetFirstName(firstName); err != nil {

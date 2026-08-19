@@ -271,6 +271,8 @@ const (
     RouteHome              RouteID = "home"
     RouteCompanyDetails    RouteID = "company.details"
     RouteCompanyCreate     RouteID = "company.create"
+    RouteEmployeeDetails   RouteID = "employee.details"
+    RouteEmployeeCreate    RouteID = "employee.create"
     RouteCalculationCreate RouteID = "calculation.create"
 )
 ```
@@ -397,6 +399,8 @@ Exemplo mental:
 home               -> homePage
 company.details    -> companyPage
 company.create     -> companyRegistrationPage
+employee.details   -> employeePage
+employee.create    -> employeeRegistrationPage
 calculation.create -> calculationCreationPage
 ```
 
@@ -1362,20 +1366,36 @@ internal/ui/pages/employee.go
 ```
 
 A página consulta o funcionário por ID e seus recibos por `EmployeeID`. A lista
-de recibos possui estado vazio próprio; falhas de consulta são apresentadas
-como erro recuperável. Edição, exclusão e criação de recibos permanecem fora
+de recibos preserva o painel completo no estado vazio, exibindo a mensagem
+como uma única linha. Falhas de consulta são apresentadas como erro
+recuperável. A exclusão de recibos está disponível na coluna de ações e
+recarrega a lista após o sucesso; criação e edição de recibos permanecem fora
 do incremento atual.
+
+As telas de empresa e funcionário também exibem uma ação explícita de
+exclusão. A ação pede confirmação, consulta as dependências no momento da
+operação e apresenta mensagem amigável quando a exclusão é protegida; uma
+remoção permitida mostra confirmação de sucesso antes de retornar ao nível
+anterior. Isso implementa a decisão de [[0004-exclusao-protegida-por-dependencias]].
 
 ### Cadastro de empresa
 
-Também está em `company.go`.
+Está em `registration.go`.
 
 É um destino inicial para os dois botões de cadastrar empresa:
 
 - Atalho central.
 - Ícone da sidebar.
 
-O formulário real ainda deve ser implementado.
+O formulário real está implementado com nome e CNPJ, validação próxima aos
+campos, mensagens amigáveis para valores inválidos, máscara progressiva,
+guarda de alterações e persistência assíncrona.
+Após o sucesso, a rota é substituída pelos detalhes da empresa e a sidebar é
+recarregada sem reconstruir a MainPage.
+
+O cadastro de funcionário é iniciado pela Tela 1.1, recebe somente o
+`CompanyID` pela rota, valida a existência da empresa e abre os detalhes do
+funcionário criado após o sucesso.
 
 ### Novo cálculo
 
@@ -2018,30 +2038,29 @@ fyne.Do(func() {
 
 ### Feedback visual de erro
 
-Hoje a homepage usa `fyne.LogError` quando a navegação falha.
+Falhas e resultados transitórios das ações de cadastro, edição e exclusão são
+apresentados pelo `ToastHost`, um `v-alert`/snackbar reutilizável sobre o
+elemento hospedeiro, centralizado horizontalmente e com margem inferior fixa.
+O toast diferencia informação, sucesso e erro, desaparece automaticamente e
+usa entradas/saídas verticais equivalentes a `backInUp`/`backOutDown`, sem
+reservar uma linha fixa no rodapé. Seus estados usam fundos sólidos e
+saturados, sem bordas, com ícone e texto brancos centralizados verticalmente.
+O host é montado uma única vez sobre o `workspaceRouter.View()` dentro da
+MainPage; as páginas recebem apenas o contrato de apresentação. Assim, um
+toast de sucesso continua visível quando uma exclusão navega imediatamente
+para outra rota.
 
-Em uma aplicação mais madura, pode ser criado:
-
-- Dialog de erro.
-- Página de erro.
-- Serviço central de notificações visuais.
-
-O router deve continuar retornando erros; a camada visual decide como
-apresentá-los.
+Falhas de navegação ainda são registradas pela camada visual com
+`fyne.LogError`; o router continua retornando erros e não conhece a forma de
+apresentação.
 
 ### Páginas ainda iniciais
 
 As páginas de empresa, cadastro e cálculo são destinos estruturais.
 
-Ainda faltam:
-
-- Carregamento dos detalhes da empresa.
-- Formulário de cadastro.
-- Validação.
-- Loading state.
-- Error state detalhado.
-- Success feedback.
-- Fluxo real de cálculo.
+O incremento de cadastro já cobre formulário, validação, loading, estados de
+erro recuperável, persistência e retorno aos detalhes. Permanecem fora deste
+escopo o fluxo completo de cálculo e o CRUD de recibos.
 
 ---
 

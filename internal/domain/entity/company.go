@@ -8,8 +8,10 @@ import (
 )
 
 var (
-	ErrInvalidCompanySequencialID = error_factory.NewError("id sequencial da empresa inválido")
-	ErrInvalidCompanyName         = error_factory.NewError("nome da empresa inválido")
+	ErrInvalidCompanySequencialID   = error_factory.NewError("id sequencial da empresa inválido")
+	ErrInvalidCompanyName           = error_factory.NewError("nome da empresa inválido")
+	ErrCompanyCNPJAlreadyRegistered = error_factory.NewError("cnpj da empresa já cadastrado")
+	ErrCompanyHasEmployees          = error_factory.NewError("empresa possui funcionários")
 )
 
 type Company struct {

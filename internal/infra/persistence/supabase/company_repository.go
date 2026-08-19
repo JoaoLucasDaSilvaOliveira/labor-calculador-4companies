@@ -35,7 +35,11 @@ func (r *CompanyRepository) Create(company *entity.Company) error {
 		CNPJ: company.CNPJ(),
 	}
 
-	return r.db.Create(&model).Error
+	if err := r.db.Create(&model).Error; err != nil {
+		return err
+	}
+
+	return company.SetId(model.ID)
 }
 
 func (r *CompanyRepository) Update(company *entity.Company) error {

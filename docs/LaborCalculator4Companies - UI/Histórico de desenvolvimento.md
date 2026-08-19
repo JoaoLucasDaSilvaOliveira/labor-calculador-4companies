@@ -119,3 +119,76 @@ lista.
 
 **Próximo passo:** implementar a criação e edição de recibos, reaproveitando a
 mesma política de persistência e proteção contra navegação.
+
+# Passo 15:
+Implementados os cadastros persistidos de empresas e funcionários. A empresa
+pode ser cadastrada pelo acesso rápido ou pela sidebar; o funcionário é
+cadastrado a partir da Tela 1.1 e mantém o `CompanyID` obrigatório.
+
+Os use cases agora retornam a entidade criada com seu identificador, os
+formulários validam os campos na própria interface, aplicam máscara de CPF e
+CNPJ e usam `Replace` para abrir os detalhes após o sucesso. CNPJ normalizado
+passou a ter unicidade persistida, enquanto CPF repetido continua permitido.
+As listas da sidebar e da Tela 1.1 são recarregadas sem reconstruir a
+MainPage. A decisão está registrada em [[0006-cadastros-contextuais-e-identificador-criado]].
+
+Foram adicionados testes de máscaras, use cases, vínculo obrigatório,
+identificador gerado e conflito de CNPJ. Permanecia uma falha preexistente no
+teste de cálculo, registrada como pendência fora deste incremento.
+
+**Próximo passo:** implementar a criação e edição de recibos, reaproveitando a
+mesma política de persistência e proteção contra navegação.
+
+# Passo 16:
+Atendidos os apontamentos de QA dos cadastros. CNPJ e CPF inválidos agora
+apresentam mensagens amigáveis junto ao campo, explicando o formato esperado e
+como corrigir o valor. Empresas, funcionários e recibos receberam ações de
+exclusão com ícone de lixeira, confirmação, feedback de sucesso e bloqueio
+quando há dependências, conforme [[0004-exclusao-protegida-por-dependencias]].
+
+As listas de funcionários e recibos mantêm o painel, cabeçalho, legenda,
+moldura e colunas também no estado vazio; a mensagem aparece como sua única
+linha. Os componentes de recibo também passaram a recarregar após exclusão.
+
+**Próximo passo:** implementar a criação e edição de recibos.
+
+# Passo 17:
+Restaurado e explicitado o acréscimo vertical de `60` no retângulo arredondado
+dos painéis de funcionários e recibos, preservando o padding visual do
+protótipo em uma constante compartilhada e coberta pelos testes de dimensão.
+
+As mensagens transitórias de cadastro, edição e exclusão deixaram de ocupar o
+rodapé das páginas. Foi criado um host de toast reutilizável, inspirado no
+snackbar do Vuetify, com variações de informação, sucesso e erro, posição no
+canto inferior central do elemento hospedeiro, margem inferior fixa e
+desaparecimento automático. A entrada e a saída usam movimento vertical
+equivalente a `backInUp` e `backOutDown`.
+
+**Próximo passo:** implementar a criação e edição de recibos.
+
+# Passo 18:
+A paleta do `ToastHost` foi ajustada para seguir o padrão visual solicitado:
+fundos sólidos e saturados para informação, sucesso e erro, sem bordas e com
+texto e ícones brancos. O formato arredondado, a centralização e as animações
+verticais foram preservados.
+
+**Próximo passo:** implementar a criação e edição de recibos.
+
+# Passo 19:
+Corrigido o ciclo de vida das animações do `ToastHost`: uma nova mensagem
+interrompe corretamente uma saída em andamento, impedindo que callbacks antigos
+ocultem o toast atualizado ou causem impressão de duplicação. Após salvar uma
+edição inline, o botão `EXCLUIR` volta a ser habilitado quando não há alterações
+pendentes.
+
+**Próximo passo:** implementar a criação e edição de recibos.
+
+# Passo 20:
+Corrigido o estado vazio da lista de recibos para manter a coluna `AÇÕES`, mas
+ocultar os ícones quando não há registros. O `ToastHost` passou a ser único e
+persistente no workspace, permitindo que os sucessos de exclusão sejam exibidos
+como toast enquanto a navegação para a rota anterior ocorre imediatamente. Os
+diálogos informativos posteriores à exclusão foram removidos; a confirmação
+antes da ação foi preservada.
+
+**Próximo passo:** implementar a criação e edição de recibos.

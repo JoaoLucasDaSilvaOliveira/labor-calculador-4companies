@@ -7,6 +7,8 @@ import (
 	"labor-calculador-4companies/internal/ui/assets"
 
 	"fyne.io/fyne/v2/app"
+	"fyne.io/fyne/v2/theme"
+	"fyne.io/fyne/v2/widget"
 )
 
 func TestEmployeesListComponentKeepsPrototypeHeight(t *testing.T) {
@@ -47,7 +49,7 @@ func TestReceiptsListComponentKeepsPrototypeHeight(t *testing.T) {
 	rowHeight := newReceiptRow([]receiptAction{
 		{icon: assets.BinocularsIcon},
 		{icon: assets.EditIcon},
-		{icon: assets.DeleteDocumentIcon},
+		{icon: theme.DeleteIcon()},
 	}).MinSize().Height
 	want := rowHeight + 60
 	got := NewReceiptsListComponent([]*entity.Receipt{receipt}, nil, nil, nil).MinSize().Height
@@ -64,5 +66,42 @@ func TestReceiptsListComponentKeepsPrototypeHeight(t *testing.T) {
 	got = NewReceiptsListComponent(tooManyReceipts, nil, nil, nil).MinSize().Height
 	if got != want {
 		t.Fatalf("capped receipt panel height = %v, want %v", got, want)
+	}
+}
+
+func TestEmptyEntityListsKeepOneVisualRowInsideTheirPanels(t *testing.T) {
+	if got := newEmployeesList(nil, nil).Length(); got != 1 {
+		t.Fatalf("empty employee list length = %d, want one message row", got)
+	}
+	if got := newReceiptList(nil, nil, nil, nil).Length(); got != 1 {
+		t.Fatalf("empty receipt list length = %d, want one message row", got)
+	}
+}
+
+func TestEmptyReceiptRowHidesActionsAndRestoresThemForReceipts(t *testing.T) {
+	row := newReceiptRow([]receiptAction{
+		{icon: assets.BinocularsIcon},
+		{icon: assets.EditIcon},
+		{icon: theme.DeleteIcon()},
+	})
+	receipt, err := entity.LoadReceipt(1, 1, "Folha de janeiro", nil)
+	if err != nil {
+		t.Fatalf("load receipt: %v", err)
+	}
+
+	row.SetEmptyMessage("Nenhum recibo cadastrado.")
+	if row.actionsBar.Visible() {
+		t.Fatal("empty receipt row displays action icons")
+	}
+
+	row.SetReceipt(receipt)
+	if !row.actionsBar.Visible() {
+		t.Fatal("receipt row keeps action icons hidden after receiving a receipt")
+	}
+	for _, object := range row.actionsBar.Objects {
+		button := object.(*widget.Button)
+		if button.Disabled() {
+			t.Fatal("receipt row keeps an action button disabled after receiving a receipt")
+		}
 	}
 }

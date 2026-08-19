@@ -1,8 +1,10 @@
 package company
 
 import (
+	"fmt"
 	command "labor-calculador-4companies/internal/application/command/company"
 	query "labor-calculador-4companies/internal/application/query/company"
+	employeeQuery "labor-calculador-4companies/internal/application/query/employee"
 	"labor-calculador-4companies/internal/domain/entity"
 	"labor-calculador-4companies/internal/domain/repository"
 )
@@ -14,25 +16,47 @@ type CreateCompanyUsecase struct {
 func NewCreateCompanyUsecase(repository repository.CompanyRepository) *CreateCompanyUsecase {
 	return &CreateCompanyUsecase{repository: repository}
 }
-func (uc *CreateCompanyUsecase) Execute(cmd command.CreateCompanyCommand) error {
+func (uc *CreateCompanyUsecase) Execute(cmd command.CreateCompanyCommand) (*entity.Company, error) {
 	company, err := entity.NewCompany(cmd.Name, cmd.CNPJ.String())
 	if err != nil {
-		return err
+		return nil, err
 	}
 
-	return uc.repository.Create(company)
+	if err := uc.repository.Create(company); err != nil {
+		return nil, err
+	}
+
+	return company, nil
 }
 
 //---------------------------------------------------------------------------------
 
 type DeleteCompanyUsecase struct {
-	repository repository.CompanyRepository
+	repository         repository.CompanyRepository
+	employeeRepository repository.EmployeeRepository
 }
 
-func NewDeleteCompanyUsecase(repository repository.CompanyRepository) *DeleteCompanyUsecase {
-	return &DeleteCompanyUsecase{repository: repository}
+func NewDeleteCompanyUsecase(
+	companyRepository repository.CompanyRepository,
+	employeeRepository repository.EmployeeRepository,
+) *DeleteCompanyUsecase {
+	return &DeleteCompanyUsecase{
+		repository:         companyRepository,
+		employeeRepository: employeeRepository,
+	}
 }
 func (uc *DeleteCompanyUsecase) Execute(cmd command.DeleteCompanyCommand) error {
+	if uc.employeeRepository == nil {
+		return fmt.Errorf("repositório de funcionário não configurado")
+	}
+	employees, err := uc.employeeRepository.GetByCompanyIdWithFilter(employeeQuery.GetEmployeeWithFilter{CompanyID: cmd.IDCompany})
+	if err != nil {
+		return err
+	}
+	if len(employees) > 0 {
+		return fmt.Errorf("%w: exclua os funcionários antes de excluir a empresa", entity.ErrCompanyHasEmployees)
+	}
+
 	return uc.repository.Delete(cmd.IDCompany)
 }
 

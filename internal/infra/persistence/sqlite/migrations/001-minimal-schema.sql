@@ -15,6 +15,8 @@ BEGIN
     WHERE id = OLD.id;
 END;
 
+CREATE UNIQUE INDEX IF NOT EXISTS idx_company_cnpj_unique ON company(cnpj);
+
 CREATE TABLE IF NOT EXISTS employee (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     company_id INTEGER NOT NULL DEFAULT 0,

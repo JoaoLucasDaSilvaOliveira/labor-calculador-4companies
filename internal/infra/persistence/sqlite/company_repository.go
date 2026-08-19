@@ -1,9 +1,12 @@
 package sqlite
 
 import (
+	"errors"
+	"fmt"
 	query "labor-calculador-4companies/internal/application/query/company"
 	"labor-calculador-4companies/internal/domain/entity"
 	"labor-calculador-4companies/internal/domain/repository"
+	"strings"
 	"time"
 
 	"gorm.io/gorm"
@@ -35,7 +38,15 @@ func (r *CompanyRepository) Create(company *entity.Company) error {
 		CNPJ: company.CNPJ(),
 	}
 
-	return r.db.Create(&model).Error
+	if err := r.db.Create(&model).Error; err != nil {
+		return normalizeCompanyPersistenceError(err)
+	}
+
+	if err := company.SetId(model.ID); err != nil {
+		return err
+	}
+
+	return nil
 }
 
 func (r *CompanyRepository) Update(company *entity.Company) error {
@@ -45,7 +56,7 @@ func (r *CompanyRepository) Update(company *entity.Company) error {
 		CNPJ: company.CNPJ(),
 	}
 
-	return r.db.Save(&model).Error
+	return normalizeCompanyPersistenceError(r.db.Save(&model).Error)
 }
 
 func (r *CompanyRepository) Delete(sequencialID int) error {
@@ -101,4 +112,16 @@ func toCompanyEntities(models []companyModel) ([]*entity.Company, error) {
 
 func toCompanyEntity(model companyModel) (*entity.Company, error) {
 	return entity.LoadCompany(model.ID, model.Name, model.CNPJ)
+}
+
+func normalizeCompanyPersistenceError(err error) error {
+	if err == nil {
+		return nil
+	}
+
+	if errors.Is(err, gorm.ErrDuplicatedKey) || strings.Contains(err.Error(), "UNIQUE constraint failed: company.cnpj") {
+		return fmt.Errorf("%w: %v", entity.ErrCompanyCNPJAlreadyRegistered, err)
+	}
+
+	return err
 }
