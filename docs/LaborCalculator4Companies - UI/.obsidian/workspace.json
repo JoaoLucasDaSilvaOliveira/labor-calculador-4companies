@@ -191,6 +191,11 @@
   },
   "active": "5f0f756b33e2e3b8",
   "lastOpenFiles": [
+    "ADR/0008-fotografia-historica-dos-dados-no-recibo.md",
+    "ADR/0007-toast-persistente-no-workspace.md",
+    "ADR/0006-cadastros-contextuais-e-identificador-criado.md",
+    "ADR/0005-cpf-repetido-sem-vinculo-trabalhista.md",
+    "ADR/0004-exclusao-protegida-por-dependencias.md",
     "ADR/0003-dirty-state-e-reload-da-sidebar.md",
     "ADR/0002-edicao-inline-e-guarda-de-navegacao.md",
     "excalidraw-sketch.excalidraw.md",

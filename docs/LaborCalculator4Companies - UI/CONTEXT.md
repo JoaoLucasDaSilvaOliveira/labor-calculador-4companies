@@ -28,6 +28,46 @@ lista de recibos. Preserva responsabilidades e fluxo próprios, mesmo usando
 componentes visuais compartilhados.
 _Evitar_: tela genérica de entidade
 
+**Tela de criação de recibo**:
+O fluxo de entrada de um novo recibo pertencente ao funcionário selecionado,
+aberto pelo contexto da lista de recibos e concluído antes de retornar ao
+funcionário.
+_Evitar_: criação de recibo fora do funcionário
+
+**Tela de visualização de recibo**:
+A composição que apresenta o PDF de um recibo persistido para consulta, aberta
+pela ação de visualizar na lista da Tela 1.2 e sem iniciar uma sessão de
+edição.
+_Evitar_: detalhe editável por padrão
+
+**Visualização PDF do recibo**:
+A representação documental do recibo usada na consulta, distinta do
+formulário de criação e da tela de edição. Ao visualizar, o sistema gera o PDF
+temporário e o abre no leitor padrão do sistema operacional. O fluxo de
+visualização não controla a ação `Salvar como` do leitor externo.
+_Evitar_: detalhes do recibo como formulário
+
+**Documento exportável do recibo**:
+Saída editável do recibo em formato compatível com editores de texto, além da
+visualização PDF, com tamanho de página A4.
+_Evitar_: exportação como imagem
+
+A saída editável desse documento é obrigatoriamente `.docx`.
+
+**Exportação de recibo**:
+A ação própria da lista de recibos que oferece ao usuário a escolha entre
+gerar o documento em PDF ou em DOCX e, depois da escolha, abre um diálogo da
+aplicação para definir o local e o nome do arquivo.
+O nome inicial sugerido no diálogo é `Recibo`, com a extensão correspondente ao
+formato escolhido; o usuário pode alterá-lo.
+_Evitar_: exportações separadas e redundantes na lista
+
+**Tela de edição de recibo**:
+A composição que apresenta um recibo persistido com seus campos editáveis,
+aberta pela ação de editar na lista da Tela 1.2 e protegida pela guarda de
+navegação enquanto houver alteração não salva.
+_Evitar_: edição inline na lista
+
 **Componente visual reutilizável**:
 Um bloco pequeno e semântico de apresentação ou interação, usado por mais de
 uma tela sem assumir o fluxo completo de empresa ou funcionário.
@@ -35,10 +75,70 @@ _Evitar_: componente de tela configurável
 
 ## Dados de negócio
 
+**Recibo**:
+O documento persistido pertencente a um funcionário, formado por uma
+descrição-resumo e uma sequência de itens com valores classificados como
+provento, desconto ou informativo. A descrição-resumo é opcional; quando não
+informada, o recibo recebe um nome automático no padrão
+`Recibo-<DD/MM/AAAA>-<HH:MM:SS>`, usando a data e hora do sistema no momento do salvamento. Um
+recibo válido possui pelo menos um item e guarda os dados trabalhistas usados
+naquele documento. Os dados de identificação exibidos no cabeçalho também são
+preservados como uma fotografia do documento no salvamento. As datas de início
+e fim do vínculo são opcionais enquanto não houver distinção entre recibo
+mensal e recibo rescisório. Cidade e UF também pertencem à fotografia do
+documento, inicialmente preenchidas pela configuração padrão da aplicação.
+A data exibida na assinatura é escolhida pelo usuário e também é preservada
+na fotografia do recibo; o campo começa com a data atual do sistema e permanece
+editável.
+_Evitar_: recibo sem funcionário
+
+**Nome automático de recibo**:
+Identificação de apresentação gerada quando o usuário não informa a
+descrição-resumo, usando a data e hora do sistema no momento do salvamento no
+formato `Recibo-<DD/MM/AAAA>-<HH:MM:SS>`. Nomes gerados podem se repetir quando
+salvamentos ocorrerem no mesmo segundo; o código do recibo permanece a
+identificação única.
+_Evitar_: descrição obrigatória do recibo
+
+**Item de recibo**:
+Uma linha do recibo composta por descrição obrigatória, valor decimal e tipo de
+valor; seus dados podem ser incluídos, alterados ou removidos nas telas de
+criação e edição. No CRUD manual, qualquer valor decimal válido é aceito,
+inclusive zero e valores negativos; somente entradas que não possam ser
+convertidas geram validação no campo. A exceção é o tipo `Desconto`, cujo valor
+deve ser zero ou positivo. O tipo começa pré-selecionado como
+`Provento`, mas pode ser trocado livremente para `Desconto` ou `Informativo`.
+As linhas preservam sua ordem e essa ordem pode ser alterada pelo usuário.
+A reordenação usa ações explícitas para mover uma linha para cima ou para
+baixo. No documento, o total é calculado como a soma dos proventos, menos a
+soma dos descontos, mais a soma dos informativos. Os valores são apresentados
+no padrão monetário brasileiro, com `R$`, separador de milhar e duas casas
+decimais. As seções `PROVENTOS`, `DESCONTOS` e `INFORMATIVOS` permanecem
+visíveis mesmo quando não possuem itens.
+No documento, os itens são agrupados nessas três seções e preservam sua ordem
+dentro da seção correspondente.
+Quando houver mais de uma página, o fundo, o cabeçalho e o rodapé são
+repetidos em todas elas, assim como a assinatura do funcionário.
+O `TOTAL` aparece somente na última página, após todos os itens.
+Se uma seção continuar em outra página, seu título é repetido antes das linhas
+continuadas.
+_Evitar_: cálculo trabalhista
+
 **Dados trabalhistas**:
 Informações profissionais e contratuais além da identificação básica de
-empresa e funcionário, previstas como uma evolução futura do cadastro.
-_Evitar_: campos extras do cadastro atual
+empresa e funcionário, necessárias para preencher os recibos, incluindo pelo
+menos cargo, uma lista de salários e datas de início e fim do vínculo. Esses
+dados podem variar de um recibo para outro do mesmo funcionário. Na tela, a
+identidade é pré-preenchida e somente leitura; os dados trabalhistas são
+editáveis para aquela emissão.
+_Evitar_: campos extras sem finalidade trabalhista
+
+**Histórico salarial do recibo**:
+Lista estruturada de salários que compõe os dados trabalhistas específicos de
+uma emissão de recibo; cada entrada contém um valor e sua data de início de
+vigência. O valor de cada entrada deve ser maior que zero, e a lista deve
+conter pelo menos uma entrada válida.
+_Evitar_: salários como texto livre
 
 **CNPJ normalizado**:
 O identificador fiscal considerado pela regra de unicidade após remover sua
